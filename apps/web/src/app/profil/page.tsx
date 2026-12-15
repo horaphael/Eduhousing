@@ -26,7 +26,13 @@ const EMPTY: Profile = {
   departure_date: "",
 };
 
-// L'API renvoie null / des dates ISO : on normalise pour les inputs
+const REQUIRED: (keyof Profile)[] = [
+  "first_name",
+  "last_name",
+  "institution",
+  "arrival_date",
+];
+
 function fromApi(data: Record<string, unknown>): Profile {
   const p = { ...EMPTY };
   for (const key of Object.keys(EMPTY) as (keyof Profile)[]) {
@@ -39,17 +45,25 @@ function fromApi(data: Record<string, unknown>): Profile {
   return p;
 }
 
-const REQUIRED: (keyof Profile)[] = [
-  "first_name",
-  "last_name",
-  "institution",
-  "arrival_date",
-];
+function formatDate(iso: string): string {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("fr-FR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function isComplete(p: Profile) {
+  return REQUIRED.every((k) => p[k].trim() !== "");
+}
 
 export default function ProfilPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [form, setForm] = useState<Profile>(EMPTY);
   const [saved, setSaved] = useState<Profile>(EMPTY);
+  const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -62,11 +76,10 @@ export default function ProfilPage() {
 
   const completion = useMemo(() => {
     const keys = Object.keys(EMPTY) as (keyof Profile)[];
-    const filled = keys.filter((k) => form[k].trim() !== "").length;
+    const filled = keys.filter((k) => saved[k].trim() !== "").length;
     return Math.round((filled / keys.length) * 100);
-  }, [form]);
+  }, [saved]);
 
-  // Récupère l'utilisateur connecté puis son profil
   useEffect(() => {
     let uid = "";
     try {
@@ -85,24 +98,40 @@ export default function ProfilPage() {
         const p = fromApi(await res.json());
         setForm(p);
         setSaved(p);
+        setEditing(!isComplete(p));
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
   }, []);
 
-  // Avertit si on quitte avec des modifications non enregistrées
   useEffect(() => {
-    if (!dirty) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
+    if (!editing || !dirty) return;
+    const handler = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, [dirty]);
+  }, [editing, dirty]);
 
   function update<K extends keyof Profile>(key: K, value: Profile[K]) {
     setForm((f) => ({ ...f, [key]: value }));
     setSuccess(false);
+  }
+
+  function startEdit() {
+    setForm(saved);
+    setError("");
+    setSuccess(false);
+    setEditing(true);
+  }
+
+  function cancelEdit() {
+    if (
+      dirty &&
+      !window.confirm("Abandonner les modifications non enregistrées ?")
+    )
+      return;
+    setForm(saved);
+    setError("");
+    setEditing(false);
   }
 
   function validate(): string {
@@ -128,7 +157,6 @@ export default function ProfilPage() {
     }
     setSaving(true);
     setError("");
-    setSuccess(false);
     try {
       const res = await fetch(`${API}/users/me`, {
         method: "PATCH",
@@ -145,9 +173,9 @@ export default function ProfilPage() {
       const p = fromApi(await res.json());
       setForm(p);
       setSaved(p);
+      setEditing(false);
       setSuccess(true);
     } catch (err) {
-      // On ne touche PAS au formulaire : aucune donnée perdue
       setError(err instanceof Error ? err.message : "Erreur réseau, réessaie.");
     } finally {
       setSaving(false);
@@ -165,24 +193,98 @@ export default function ProfilPage() {
     return (
       <main style={s.wrap}>
         <h1 style={s.h1}>Mon profil</h1>
-        <p>Connecte-toi pour compléter ton profil.</p>
+        <p>Connecte-toi pour voir ton profil.</p>
         <Link href="/">Retour à l&apos;accueil</Link>
       </main>
     );
   }
 
+  const initials =
+    `${saved.first_name[0] ?? ""}${saved.last_name[0] ?? ""}`.toUpperCase();
+
+  /* ---------- MODE LECTURE ---------- */
+  if (!editing) {
+    return (
+      <main style={s.wrap}>
+        {success && (
+          <p role="status" style={s.success}>
+            Profil enregistré ✓
+          </p>
+        )}
+        {error && (
+          <p role="alert" style={s.error}>
+            {error}
+          </p>
+        )}
+
+        <section style={s.card}>
+          <div style={s.headerRow}>
+            <div style={s.avatar}>{initials || "?"}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h1 style={s.name}>
+                {saved.first_name} {saved.last_name}
+              </h1>
+              <p style={s.headline}>
+                {saved.study_field || saved.institution
+                  ? [saved.study_field, saved.institution]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : "Établissement non renseigné"}
+              </p>
+            </div>
+            <button type="button" onClick={startEdit} style={s.button}>
+              Modifier le profil
+            </button>
+          </div>
+
+          <div
+            style={s.barOuter}
+            aria-label={`Profil complété à ${completion}%`}
+          >
+            <div style={{ ...s.barInner, width: `${completion}%` }} />
+          </div>
+          <p style={s.small}>Profil complété à {completion} %</p>
+        </section>
+
+        <section style={s.card}>
+          <h2 style={s.h2}>Études</h2>
+          <Info label="Établissement" value={saved.institution} />
+          <Info label="Formation" value={saved.study_field} />
+        </section>
+
+        <section style={s.card}>
+          <h2 style={s.h2}>Séjour</h2>
+          <Info label="Date d'arrivée" value={formatDate(saved.arrival_date)} />
+          <Info label="Date de fin" value={formatDate(saved.departure_date)} />
+        </section>
+
+        <section style={s.card}>
+          <h2 style={s.h2}>À propos</h2>
+          {saved.bio ? (
+            <p style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
+              {saved.bio}
+            </p>
+          ) : (
+            <p style={s.empty}>Aucune présentation pour le moment.</p>
+          )}
+        </section>
+
+        <p style={s.small}>
+          Ces informations sont visibles par les auteurs d&apos;annonces quand
+          tu candidates.
+        </p>
+      </main>
+    );
+  }
+
+  /* ---------- MODE ÉDITION ---------- */
   return (
     <main style={s.wrap}>
-      <h1 style={s.h1}>Mon profil</h1>
+      <h1 style={s.h1}>Modifier mon profil</h1>
       <p style={s.sub}>
         Ces informations sont visibles par les auteurs d&apos;annonces quand tu
         candidates.
       </p>
-
-      <div style={s.barOuter} aria-label={`Profil complété à ${completion}%`}>
-        <div style={{ ...s.barInner, width: `${completion}%` }} />
-      </div>
-      <p style={s.small}>Profil complété à {completion} %</p>
 
       <form onSubmit={handleSubmit} style={s.form}>
         <fieldset style={s.fieldset}>
@@ -266,21 +368,42 @@ export default function ProfilPage() {
             {error}
           </p>
         )}
-        {success && (
-          <p role="status" style={s.success}>
-            Profil enregistré ✓
-          </p>
-        )}
 
-        <button
-          type="submit"
-          disabled={saving || !dirty}
-          style={{ ...s.button, opacity: saving || !dirty ? 0.6 : 1 }}
-        >
-          {saving ? "Enregistrement…" : "Enregistrer"}
-        </button>
+        <div style={{ display: "flex", gap: 12 }}>
+          <button
+            type="submit"
+            disabled={saving || !dirty}
+            style={{ ...s.button, opacity: saving || !dirty ? 0.6 : 1 }}
+          >
+            {saving ? "Enregistrement…" : "Enregistrer"}
+          </button>
+          {/* Pas d'annulation possible tant que le profil obligatoire n'existe pas encore */}
+          {isComplete(saved) && (
+            <button
+              type="button"
+              onClick={cancelEdit}
+              disabled={saving}
+              style={s.buttonGhost}
+            >
+              Annuler
+            </button>
+          )}
+        </div>
       </form>
     </main>
+  );
+}
+
+function Info({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={s.infoRow}>
+      <span style={s.infoLabel}>{label}</span>
+      {value ? (
+        <span>{value}</span>
+      ) : (
+        <span style={s.empty}>Non renseigné</span>
+      )}
+    </div>
   );
 }
 
@@ -300,9 +423,56 @@ function Field({
 }
 
 const s: Record<string, React.CSSProperties> = {
-  wrap: { maxWidth: 640, margin: "0 auto", padding: "32px 16px" },
+  wrap: {
+    maxWidth: 720,
+    margin: "0 auto",
+    padding: "32px 16px",
+    display: "flex",
+    flexDirection: "column",
+    gap: 16,
+  },
+  card: {
+    background: "#fff",
+    border: "1px solid #e3e8f0",
+    borderRadius: 16,
+    padding: 24,
+    display: "flex",
+    flexDirection: "column",
+    gap: 12,
+  },
+  headerRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: 16,
+    flexWrap: "wrap",
+  },
+  avatar: {
+    width: 72,
+    height: 72,
+    borderRadius: "50%",
+    background: "#1d4f9c",
+    color: "#fff",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: 26,
+    fontWeight: 800,
+    flexShrink: 0,
+  },
+  name: { fontSize: 26, fontWeight: 800, color: "#14335f", margin: 0 },
+  headline: { margin: "4px 0 0", color: "#555" },
   h1: { fontSize: 28, fontWeight: 800, color: "#14335f", margin: 0 },
-  sub: { color: "#555", margin: "8px 0 16px" },
+  h2: { fontSize: 18, fontWeight: 700, color: "#14335f", margin: 0 },
+  sub: { color: "#555", margin: "0 0 8px" },
+  infoRow: {
+    display: "flex",
+    justifyContent: "space-between",
+    gap: 16,
+    padding: "8px 0",
+    borderTop: "1px solid #f0f3f8",
+  },
+  infoLabel: { color: "#666", fontWeight: 600 },
+  empty: { color: "#999", fontStyle: "italic", margin: 0 },
   barOuter: {
     height: 8,
     background: "#e3e8f0",
@@ -310,7 +480,7 @@ const s: Record<string, React.CSSProperties> = {
     overflow: "hidden",
   },
   barInner: { height: "100%", background: "#f28c1e", transition: "width .2s" },
-  small: { fontSize: 13, color: "#666", margin: "6px 0 20px" },
+  small: { fontSize: 13, color: "#666", margin: 0 },
   form: { display: "flex", flexDirection: "column", gap: 20 },
   fieldset: {
     border: "1px solid #e3e8f0",
@@ -350,6 +520,16 @@ const s: Record<string, React.CSSProperties> = {
     background: "#1d4f9c",
     color: "#fff",
     border: 0,
+    borderRadius: 8,
+    fontWeight: 700,
+    fontSize: 15,
+    cursor: "pointer",
+  },
+  buttonGhost: {
+    padding: "12px 20px",
+    background: "#fff",
+    color: "#1d4f9c",
+    border: "1px solid #1d4f9c",
     borderRadius: 8,
     fontWeight: 700,
     fontSize: 15,
