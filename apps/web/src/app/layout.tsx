@@ -54,17 +54,45 @@ export default function RootLayout({
         <header className="header">
           <div className="header-inner">
             <Link href="/" className="header-logo">
-              <Image src="/logo.png" alt="EduHousing" width={140} height={52} priority style={{ objectFit: "contain" }} />
+              <Image
+                src="/logo.png"
+                alt="EduHousing"
+                width={140}
+                height={52}
+                priority
+                style={{ objectFit: "contain" }}
+              />
             </Link>
 
             <nav className="header-nav">
-              <Link href="/" className="nav-link">Rechercher</Link>
-              <Link href="/publier" className="nav-link">Publier une annonce</Link>
-              <a href="#" onClick={(e) => e.preventDefault()} className="nav-link">Aide</a>
+              <Link href="/" className="nav-link">
+                Rechercher
+              </Link>
+              <Link href="/publier" className="nav-link">
+                Publier une annonce
+              </Link>
+              <a
+                href="#"
+                onClick={(e) => e.preventDefault()}
+                className="nav-link"
+              >
+                Aide
+              </a>
               {currentUser ? (
-                <Link href="/mes-annonces" className="nav-link">Mes annonces</Link>
+                <>
+                  <Link href="/mes-annonces" className="nav-link">
+                    Mes annonces
+                  </Link>
+                  <Link href="/profil" className="nav-link">
+                    Mon profil
+                  </Link>
+                </>
               ) : (
-                <span className="nav-link nav-link-cta" style={{ cursor: "pointer" }} onClick={() => setMenuOpen((o) => !o)}>
+                <span
+                  className="nav-link nav-link-cta"
+                  style={{ cursor: "pointer" }}
+                  onClick={() => setMenuOpen((o) => !o)}
+                >
                   Se connecter
                 </span>
               )}
@@ -79,7 +107,16 @@ export default function RootLayout({
                 {initials ? (
                   <span className="avatar-initials">{initials}</span>
                 ) : (
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                     <circle cx="12" cy="7" r="4" />
                   </svg>
@@ -87,8 +124,20 @@ export default function RootLayout({
               </button>
               {menuOpen && (
                 <>
-                  <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
+                  <div
+                    className="menu-backdrop"
+                    onClick={() => setMenuOpen(false)}
+                  />
                   <div className="user-menu">
+                    {currentUser && (
+                      <Link
+                        href="/profil"
+                        className="user-menu-item"
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        Mon profil
+                      </Link>
+                    )}
                     <div className="user-menu-label">Changer de profil</div>
                     <button
                       className={`user-menu-item ${!userId ? "active" : ""}`}
@@ -124,7 +173,9 @@ export default function RootLayout({
               <h4>Explorer</h4>
               <Link href="/">Toutes les annonces</Link>
               <Link href="/publier">Publier une annonce</Link>
-              <a href="#" onClick={(e) => e.preventDefault()}>Comment ca marche</a>
+              <a href="#" onClick={(e) => e.preventDefault()}>
+                Comment ca marche
+              </a>
             </div>
             <div className="footer-col">
               <h4>Villes populaires</h4>
@@ -135,9 +186,15 @@ export default function RootLayout({
             </div>
             <div className="footer-col">
               <h4>Support</h4>
-              <a href="#" onClick={(e) => e.preventDefault()}>Centre d&apos;aide</a>
-              <a href="#" onClick={(e) => e.preventDefault()}>Nous contacter</a>
-              <a href="#" onClick={(e) => e.preventDefault()}>Mentions legales</a>
+              <a href="#" onClick={(e) => e.preventDefault()}>
+                Centre d&apos;aide
+              </a>
+              <a href="#" onClick={(e) => e.preventDefault()}>
+                Nous contacter
+              </a>
+              <a href="#" onClick={(e) => e.preventDefault()}>
+                Mentions legales
+              </a>
             </div>
           </div>
           <div className="footer-bottom">
